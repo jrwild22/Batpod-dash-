@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Batpod TFT Dashboard</title>
+<style>
+  body {
+    margin: 0;
+    background: #000;
+    overflow: hidden;
+    font-family: 'Rajdhani', sans-serif;
+  }
+  canvas {
+    display: block;
+  }
+</style>
+</head>
+<body>
+<canvas id="dashboard"></canvas>
+
+<script>
+const canvas = document.getElementById('dashboard');
+const ctx = canvas.getContext('2d');
+
+let width = canvas.width = window.innerWidth;
+let height = canvas.height = window.innerHeight;
+
+// Dashboard state
+let speed = 0;
+let altitude = 0;
+let trip = 0;
+let temperature = '--';
+
+// Track last GPS position for trip
+let lastPos = null;
+
+// Convert meters to miles/feet
+const mToMiles = m => (m / 1609.34).toFixed(2);
+const mToFeet = m => Math.round(m * 3.28084);
+
+// Load road/metallic background image
+const bg = new Image();
+bg.src = 'https://images.unsplash.com/photo-1593642633279-1796119d5483?auto=format&fit=crop&w=1280&q=80'; // Replace with cinematic road/metallic texture
+
+bg.onload = () => {
+  draw();
+};
+
+// Update size on resize
+window.addEventListener('resize', () => {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight;
+  draw();
+});
+
+// Draw dashboard
+function draw() {
+  // Clear
+  ctx.clearRect(0,0,width,height);
+
+  // Draw background
+  ctx.drawImage(bg, 0, 0, width, height);
+
+  // Draw panels
+  ctx.fillStyle = 'rgba(20,20,20,0.85)';
+  ctx.strokeStyle = '#440088';
+  ctx.lineWidth = 4;
+  const panelPadding = 20;
+  const panelHeight = height*0.25;
+  const panelWidth = width - 2*panelPadding;
+
+  // Speed panel
+  ctx.fillRect(panelPadding, 50, panelWidth, panelHeight);
+  ctx.strokeRect(panelPadding, 50, panelWidth, panelHeight);
+
+  // Other panels
+  const smallWidth = (panelWidth - 2*panelPadding)/3;
+  const smallHeight = panelHeight*0.6;
+  const smallTop = 50 + panelHeight + 30;
+
+  for(let i=0;i<3;i++){
+    ctx.fillRect(panelPadding + i*(smallWidth+panelPadding), smallTop, smallWidth, smallHeight);
+    ctx.strokeRect(panelPadding + i*(smallWidth+panelPadding), smallTop, smallWidth, smallHeight);
+  }
+
+  // Trip panel
+  const tripTop = smallTop + smallHeight + 20;
+  ctx.fillRect(panelPadding, tripTop, panelWidth, smallHeight);
+  ctx.strokeRect(panelPadding, tripTop, panelWidth, smallHeight);
+
+  // Draw text
+  ctx.textAlign = 'center';
+
+  // Speed
+  ctx.font = `${panelHeight*0.6}px Rajdhani`;
+  const speedX = panelPadding + panelWidth/2;
+  const speedY = 50 + panelHeight/2 + panelHeight*0.2;
+  const grad = ctx.createLinearGradient(0,0,width,0);
+  grad.addColorStop(0,'#aa33ff');
+  grad.addColorStop(1,'#cc66ff');
+  ctx.fillStyle = grad;
+  ctx.fillText(speed + ' MPH', speedX, speedY);
+
+  // Small panels labels and values
+  const labels = ['ALTITUDE','TEMP','TRIP'];
+  const values = [altitude + ' ft', temperature + ' °F', trip + ' mi'];
+  ctx.font = `${smallHeight*0.3}px Rajdhani`;
+  for(let i=0;i<3;i++){
+    const x = panelPadding + i*(smallWidth+panelPadding) + smallWidth/2;
+    const y = smallTop + smallHeight*0.35;
+    ctx.fillStyle = '#cc66ff';
+    ctx.fillText(values[i], x, y);
+    ctx.fillStyle = '#aa33ff';
+    ctx.font = `${smallHeight*0.15}px Rajdhani`;
+    ctx.fillText(labels[i], x, y - smallHeight*0.25);
+    ctx.font = `${smallHeight*0.3}px Rajdhani;
+  }
+
+  // Trip panel text
+  ctx.font = `${smallHeight*0.3}px Rajdhani`;
+  ctx.fillStyle = '#cc66ff';
+  ctx.fillText('Trip: ' + trip + ' mi', panelPadding + panelWidth/2, tripTop + smallHeight*0.55);
+
+  // Logo (geometric shadow corp)
+  ctx.fillStyle = '#440088';
+  ctx.beginPath();
+  const logoSize = 50;
+  ctx.moveTo(width/2, 20);
+  ctx.lineTo(width/2 - logoSize/2, 20 + logoSize);
+  ctx.lineTo(width/2 + logoSize/2, 20 + logoSize);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// Geolocation updates
+navigator.geolocation.watchPosition(async pos=>{
+  const { latitude, longitude, speed: s, altitude: alt } = pos.coords;
+  speed = s ? (s*2.23694).toFixed(1) : 0;
+  altitude = alt ? mToFeet(alt) : 0;
+
+  if(lastPos){
+    const R = 6371000;
+    const dLat = (latitude - lastPos.lat) * Math.PI/180;
+    const dLon = (longitude - lastPos.lon) * Math.PI/180;
+    const a = Math.sin(dLat/2)**2 + Math.cos(lastPos.lat*Math.PI/180)*Math.cos(latitude*Math.PI/180)*Math.sin(dLon/2)**2;
+    const c = 2*Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    const distance = R*c;
+    trip = mToMiles(totalDistance += distance);
+  }
+  lastPos = {lat:latitude, lon:longitude};
+
+  // Temperature (replace YOUR_API_KEY with OpenWeatherMap API)
+  try{
+    const res = await fetch(`https://api.openweathermap.org/data/3.0/onecall?lat=${latitude}&lon=${longitude}&exclude=minutely,hourly,daily,alerts&units=imperial&appid=YOUR_API_KEY`);
+    const data = await res.json();
+    temperature = Math.round(data.current.temp);
+  }catch(e){
+    temperature = '--';
+  }
+
+  draw();
+},{enableHighAccuracy:true, maximumAge:1000, timeout:5000});
+</script>
+</body>
+</html>
